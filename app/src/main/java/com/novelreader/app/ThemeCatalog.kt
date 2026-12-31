@@ -11,6 +11,33 @@ import java.util.TreeSet
 class ThemeCatalog(context: Context) {
     private val preferences = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
 
+    init {
+        migrateRemovedDuplicateTheme()
+    }
+
+    private fun migrateRemovedDuplicateTheme() {
+        if (preferences.getBoolean("theme_index_migration_v1", false)) return
+        val oldAccent = preferences.getInt("accent", 0)
+        val mappedAccent = when (oldAccent) {
+            14 -> 11
+            in 15..19 -> oldAccent - 1
+            in 20..Int.MAX_VALUE -> oldAccent + 3
+            else -> oldAccent
+        }
+        val mappedFavorites = readBuiltinFavorites().map {
+            when (it) {
+                14 -> 11
+                in 15..19 -> it - 1
+                else -> it
+            }
+        }.distinct().sorted().joinToString(",")
+        preferences.edit()
+            .putInt("accent", mappedAccent)
+            .putString("favorite_builtin_themes", mappedFavorites)
+            .putBoolean("theme_index_migration_v1", true)
+            .apply()
+    }
+
     fun accentColor(index: Int): Int {
         val colors = gradientColors(index)
         return when {
@@ -34,11 +61,7 @@ class ThemeCatalog(context: Context) {
         return IntArray(stored.length()) { stored.optInt(it, 0xFFF2C9F9.toInt()) }
     }
 
-    fun themeName(index: Int): String = if (index < BUILTIN_THEME_COUNT) {
-        GRADIENT_NAMES[index]
-    } else {
-        customTheme(index).optString("name", "تم سفارشی")
-    }
+    fun themeName(index: Int): String = ""
 
     fun themeCount(): Int = BUILTIN_THEME_COUNT + customThemes().length()
 
@@ -96,7 +119,7 @@ class ThemeCatalog(context: Context) {
             GradientDrawable.Orientation.LEFT_RIGHT
         })
         drawable.setColors(colors)
-        if (index == GRADIENT_COLORS.lastIndex) {
+        if (index == GRADIENT_COLORS.size - 5) {
             drawable.setGradientType(GradientDrawable.RADIAL_GRADIENT)
             drawable.setGradientRadius(radiusPx.toFloat())
         }
@@ -153,12 +176,15 @@ class ThemeCatalog(context: Context) {
         colorArrayOf(0xFFFAD95C, 0xFFFAD65A, 0xFFF9D358, 0xFFF8D056, 0xFFF8CC53, 0xFFF8C751, 0xFFF8C351, 0xFFFABE52, 0xFFFBB956, 0xFFFCB45B, 0xFFFDAF61, 0xFFFEAA68, 0xFFFEA46E, 0xFFFF9F74, 0xFFFF9A7C, 0xFFFF9484, 0xFFFF8E8D, 0xFFFF8896, 0xFFFE839F, 0xFFFD7FA7, 0xFFFD7AAF, 0xFFFD76B6, 0xFFFE71BD, 0xFFFE6CC4, 0xFFFE68C9, 0xFFFE65CE, 0xFFFD62D1, 0xFFFD60D2, 0xFFFD5ED3, 0xFFFD5CD2, 0xFFFE5AD2, 0xFFFE59D2),
         colorArrayOf(0xFF02ADED, 0xFF03AFED, 0xFF08B2ED, 0xFF10B5ED, 0xFF16B8EE, 0xFF1BBCEE, 0xFF1DC1EE, 0xFF1EC5EE, 0xFF1BCAEE, 0xFF15CFED, 0xFF0ED5EC, 0xFF09DCEB, 0xFF0DE2E8, 0xFF16E8E5, 0xFF21EDE2, 0xFF2AF2DE, 0xFF30F5DA, 0xFF33F8D7, 0xFF35FAD3, 0xFF34FCCF, 0xFF33FECB, 0xFF34FFC7, 0xFF3FFFC3, 0xFF45FFBF, 0xFF47FFBA, 0xFF40FFB5, 0xFF33FFAE, 0xFF32FDA9, 0xFF30FCA4, 0xFF2EFBA0, 0xFF2DF99C, 0xFF2DF999),
         colorArrayOf(0xFF414FD7, 0xFF4349DC, 0xFF453FE1, 0xFF4931E7, 0xFF5122EC, 0xFF5C17EE, 0xFF690FED, 0xFF7711EB, 0xFF8619E6, 0xFF9725DF, 0xFFA834D6, 0xFFB945CD, 0xFFC955C2, 0xFFDA63B6, 0xFFEA72A7, 0xFFF78495, 0xFFFE9888, 0xFFFFAC82, 0xFFFFBA81, 0xFFFFC681, 0xFFFFCF7F, 0xFFFFD479, 0xFFFFD670, 0xFFFED267, 0xFFF7CB75, 0xFFEEC282, 0xFFE4B689, 0xFFDDA78A, 0xFFD4918D, 0xFFC27C99, 0xFFA66EA9, 0xFF8C68B1),
-        colorArrayOf(0xFFFAD95C, 0xFFFAD65A, 0xFFF9D358, 0xFFF8D056, 0xFFF8CC53, 0xFFF8C751, 0xFFF8C351, 0xFFFABE52, 0xFFFBB956, 0xFFFCB45B, 0xFFFDAF61, 0xFFFEAA68, 0xFFFEA46E, 0xFFFF9F74, 0xFFFF9A7C, 0xFFFF9484, 0xFFFF8E8D, 0xFFFF8896, 0xFFFE839F, 0xFFFD7FA7, 0xFFFD7AAF, 0xFFFD76B6, 0xFFFE71BD, 0xFFFE6CC4, 0xFFFE68C9, 0xFFFE65CE, 0xFFFD62D1, 0xFFFD60D2, 0xFFFD5ED3, 0xFFFD5CD2, 0xFFFE5AD2, 0xFFFE59D2),
         colorArrayOf(0xFF51C5FD, 0xFF50BEFF, 0xFF54B5FF, 0xFF5BA9FF, 0xFF639CFF, 0xFF6D8FFF, 0xFF7883FF, 0xFF8278FE, 0xFF8E6DFC, 0xFF9963F9, 0xFFA459F5, 0xFFAF50EF, 0xFFBA47E8, 0xFFC43FDF, 0xFFD038D6, 0xFFDB33CD, 0xFFE52FC4, 0xFFEF2BBA, 0xFFF629B0, 0xFFFC27A5, 0xFFFE269B, 0xFFFF2791, 0xFFFF2988, 0xFFFE2C80, 0xFFFE3078, 0xFFFE356F, 0xFFFF3C66, 0xFFFF455D, 0xFFFF4F55, 0xFFFF574D, 0xFFFF5D47, 0xFFFF6142),
         colorArrayOf(0xFF0FE6DC, 0xFF20E4DD, 0xFF31E2DF, 0xFF40DEE0, 0xFF4BDBE1, 0xFF53D7E2, 0xFF55D4E2, 0xFF53D0E2, 0xFF4DCCE2, 0xFF43C8E2, 0xFF38C3E3, 0xFF2ABFE4, 0xFF1BBAE5, 0xFF0EB5E5, 0xFF04B0E7, 0xFF01ABE8, 0xFF03A6E9, 0xFF08A1EA, 0xFF0C9CEB, 0xFF0C97EB, 0xFF0492EC, 0xFF008CEB, 0xFF0087EA, 0xFF0082EA, 0xFF007DEB, 0xFF0177EF, 0xFF1872F0, 0xFF286CF1, 0xFF3566F2, 0xFF3F60F2, 0xFF465BF2, 0xFF4B58F2),
         colorArrayOf(0xFFEED01A, 0xFFF1CB16, 0xFFF5C517, 0xFFF8BD1D, 0xFFFBB425, 0xFFFDAC2D, 0xFFFEA331, 0xFFFF9B33, 0xFFFF9238, 0xFFFF883C, 0xFFFF7D40, 0xFFFF7344, 0xFFFF6848, 0xFFFF5D4B, 0xFFFE5450, 0xFFFD4A53, 0xFFFC4056, 0xFFFA3659, 0xFFF72C5D, 0xFFF32262, 0xFFEE1A66, 0xFFE81469, 0xFFE2106C, 0xFFDB0C6F, 0xFFD40972, 0xFFCC0576, 0xFFC3017A, 0xFFB9007E, 0xFFAF0082, 0xFFA50085, 0xFF9D0087, 0xFF970088),
         colorArrayOf(0xFF0042F8, 0xFF0043FC, 0xFF0147FF, 0xFF064DFF, 0xFF0D54FF, 0xFF155BFF, 0xFF1D61FF, 0xFF2668FE, 0xFF2E6EFE, 0xFF3774FE, 0xFF3F7AFE, 0xFF487FFE, 0xFF5285FE, 0xFF5B8AFE, 0xFF6590FE, 0xFF6F96FF, 0xFF799BFF, 0xFF82A1FF, 0xFF8AA6FE, 0xFF92ABFE, 0xFF99B0FE, 0xFF9FB5FE, 0xFFA5B9FE, 0xFFAABEFE, 0xFFAFC2FE, 0xFFB4C6FE, 0xFFB8CAFE, 0xFFBCCDFE, 0xFFC0D0FF, 0xFFC3D3FF, 0xFFC6D5FF, 0xFFC9D7FF),
         colorArrayOf(0xFF000A53, 0xFF000C56, 0xFF010E5A, 0xFF01105E, 0xFF011262, 0xFF011567, 0xFF01176C, 0xFF011A72, 0xFF021D78, 0xFF02207E, 0xFF022384, 0xFF03268A, 0xFF032991, 0xFF042C97, 0xFF042F9D, 0xFF0432A3, 0xFF0535A9, 0xFF0537AF, 0xFF053AB5, 0xFF063DBC, 0xFF0640C3, 0xFF0643CA, 0xFF0646D0, 0xFF0549D7, 0xFF054CDE, 0xFF054FE4, 0xFF0451EB, 0xFF0454F0, 0xFF0356F6, 0xFF0358FB, 0xFF025AFF, 0xFF085DFF)
+        colorArrayOf(0xFF163D36, 0xFF226B58, 0xFF5EAA7B, 0xFFC9D99A),
+        colorArrayOf(0xFF402014, 0xFF8A3E28, 0xFFD47A46, 0xFFF2C788),
+        colorArrayOf(0xFF251C48, 0xFF57417F, 0xFFA66D9E, 0xFFF0B8A6),
+        colorArrayOf(0xFF102E43, 0xFF176C78, 0xFF42B6A5, 0xFFD8E8B0)
         )
         @JvmField val GRADIENT_NAMES: Array<String> = arrayOf(
         "غروب",
@@ -175,12 +201,15 @@ class ThemeCatalog(context: Context) {
         "غروب مورب",
         "آب و سبز",
         "نیلی",
-        "کهربا و صورتی",
         "ساحل",
         "موج آبی",
         "کهربا",
         "آسمان",
-        "آبی شب"
+        "آبی شب",
+        "",
+        "",
+        "",
+        ""
         )
         @JvmField val GRADIENT_ORIENTATIONS: Array<GradientDrawable.Orientation> = arrayOf(
         GradientDrawable.Orientation.BL_TR,
@@ -198,11 +227,14 @@ class ThemeCatalog(context: Context) {
         GradientDrawable.Orientation.LEFT_RIGHT,
         GradientDrawable.Orientation.BL_TR,
         GradientDrawable.Orientation.LEFT_RIGHT,
-        GradientDrawable.Orientation.LEFT_RIGHT,
         GradientDrawable.Orientation.BL_TR,
         GradientDrawable.Orientation.TOP_BOTTOM,
         GradientDrawable.Orientation.TL_BR,
-        GradientDrawable.Orientation.TL_BR
+        GradientDrawable.Orientation.TL_BR,
+        GradientDrawable.Orientation.TL_BR,
+        GradientDrawable.Orientation.BL_TR,
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        GradientDrawable.Orientation.LEFT_RIGHT
         )
         @JvmField val BUILTIN_THEME_COUNT: Int = GRADIENT_COLORS.size
     }

@@ -75,7 +75,7 @@ internal class RecommendationScreen(private val host: MainActivity) {
         if (record != null) host.bindBookCover(cover, bookIcon, record)
         coverFrame.setOnClickListener {
             if (record != null) {
-                host.bookInfoReturnPage = "recommendations"
+                host.bookInfoReturnPage = "allBooks"
                 host.showBookInfo(record)
             }
         }

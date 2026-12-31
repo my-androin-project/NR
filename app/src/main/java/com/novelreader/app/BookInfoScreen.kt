@@ -76,16 +76,13 @@ internal class BookInfoScreen(private val host: MainActivity) {
         val chapters = book.optJSONArray("chapters")
         val chapterCount = chapters?.length() ?: 0
         val readPercent = host.bookReadPercent(book)
-        body.addView(createGenreSummary(book), host.fieldParams())
-        addSeriesNumberLine(body, book)
-        host.addBookInfoLine(body, "تعداد Chapter", chapterCount.toString())
-        host.addBookInfoLine(body, "میزان مطالعه", "$readPercent٪")
+        body.addView(createBookSummaryGrid(book, chapterCount, readPercent))
 
         val progress = ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal)
         progress.max = 100
         progress.progress = readPercent
-        progress.progressDrawable = host.createSplashProgressDrawable()
-        val progressParams = LinearLayout.LayoutParams(-1, host.dp(5f))
+        progress.progressDrawable = host.createThemedProgressDrawable()
+        val progressParams = LinearLayout.LayoutParams(-1, host.dp(6f))
         progressParams.bottomMargin = host.dp(16f)
         body.addView(progress, progressParams)
 
@@ -151,13 +148,12 @@ internal class BookInfoScreen(private val host: MainActivity) {
     private fun reactionButton(book: JSONObject, reaction: Int, icon: String): View {
         val button = FrameLayout(host)
         val selected = book.optInt("bookReaction", 0) == reaction
-        button.addView(NativeIconView(host, icon, if (selected) Color.WHITE else host.MUTED), FrameLayout.LayoutParams(
+        val iconView = NativeIconView(host, icon, if (selected) Color.WHITE else host.MUTED)
+        button.addView(iconView, FrameLayout.LayoutParams(
             host.dp(22f), host.dp(22f), Gravity.CENTER
         ))
-        button.background = host.roundDrawable(
-            if (selected && reaction > 0) MainActivity.GREEN else if (selected) MainActivity.RED else host.SURFACE_ALT,
-            Color.TRANSPARENT, 9
-        )
+        button.tag = reaction
+        styleReactionButton(button, iconView, reaction, selected)
         button.contentDescription = if (reaction > 0) "لایک" else "دیسلایک"
         button.isClickable = true
         button.isFocusable = true
@@ -167,9 +163,28 @@ internal class BookInfoScreen(private val host: MainActivity) {
             host.putJson(book, "bookReaction", if (previous == reaction) 0 else reaction)
             if (!host.saveLibrary()) host.putJson(book, "bookReaction", previous)
             host.bookAdapter?.notifyDataSetChanged()
-            show(book)
+            val reactions = button.parent as? LinearLayout ?: return@setOnClickListener
+            for (i in 0 until reactions.childCount) {
+                val sibling = reactions.getChildAt(i) as? FrameLayout ?: continue
+                val siblingReaction = sibling.tag as? Int ?: continue
+                val siblingIcon = sibling.getChildAt(0) as? NativeIconView ?: continue
+                styleReactionButton(
+                    sibling,
+                    siblingIcon,
+                    siblingReaction,
+                    book.optInt("bookReaction", 0) == siblingReaction
+                )
+            }
         }
         return button
+    }
+
+    private fun styleReactionButton(button: FrameLayout, icon: NativeIconView, reaction: Int, selected: Boolean) {
+        button.background = host.roundDrawable(
+            if (selected && reaction > 0) MainActivity.GREEN else if (selected) MainActivity.RED else host.SURFACE_ALT,
+            Color.TRANSPARENT, 9
+        )
+        icon.setTint(if (selected) Color.WHITE else host.MUTED)
     }
 
     fun showGenres(book: JSONObject?) {
@@ -238,42 +253,69 @@ internal class BookInfoScreen(private val host: MainActivity) {
         host.styleDialogWindow(dialog)
     }
 
-    private fun createGenreSummary(book: JSONObject): LinearLayout {
-        val card = LinearLayout(host)
-        card.orientation = LinearLayout.VERTICAL
-        card.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        card.setPadding(host.dp(14f), host.dp(10f), host.dp(14f), host.dp(10f))
-        card.background = host.roundDrawable(host.SURFACE, 0xFF29242F.toInt(), 12)
-        val heading = LinearLayout(host)
-        heading.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        heading.gravity = Gravity.CENTER_VERTICAL
-        val label = host.text("ژانرها", 13, host.MUTED)
-        label.isSingleLine = true
-        label.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-        heading.addView(label, LinearLayout.LayoutParams(0, host.dp(22f), 1f))
-        val hint = host.text("برای مشاهده بزن", 11, host.PURPLE)
-        hint.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
-        heading.addView(hint, LinearLayout.LayoutParams(-2, host.dp(22f)))
-        card.addView(heading)
-        card.contentDescription = "نمایش همهٔ ژانرهای کتاب"
-        card.setOnClickListener { showGenres(book) }
-        host.applyPressScale(card, .98f)
-        return card
+    private fun createBookSummaryGrid(book: JSONObject, chapterCount: Int, readPercent: Int): LinearLayout {
+        val grid = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val genres = book.optJSONArray("genres")
+        val genreSummary = if (genres == null || genres.length() == 0) "—" else
+            (0 until genres.length()).map { genres.optString(it).trim() }
+                .filter { it.isNotEmpty() }.joinToString("، ").ifEmpty { "—" }
+        val numbered = book.optString("collectionId", "other") != "other"
+        addSummaryRow(
+            grid,
+            summaryCard("ژانرها", genreSummary) { showGenres(book) },
+            summaryCard("شماره", if (numbered) host.seriesBookNumber(book).toString() else "—")
+        )
+        addSummaryRow(
+            grid,
+            summaryCard("فصل‌ها", chapterCount.toString()),
+            summaryCard("مطالعه", "$readPercent٪")
+        )
+        return grid
     }
 
-    private fun addSeriesNumberLine(body: LinearLayout, book: JSONObject) {
-        val numbered = book.optString("collectionId", "other") != "other"
-        val row = LinearLayout(host)
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(host.dp(12f), host.dp(10f), host.dp(12f), host.dp(10f))
-        row.background = host.roundDrawable(host.SURFACE, 0xFF29242F.toInt(), 11)
-        val label = host.text("شمارهٔ کتاب در مجموعه", 13, host.MUTED)
-        val value = host.text(if (numbered) host.seriesBookNumber(book).toString() else "—", 14, host.TEXT)
-        row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(value, LinearLayout.LayoutParams(-2, -2))
-        val params = LinearLayout.LayoutParams(-1, host.dp(48f))
-        params.bottomMargin = host.dp(5f)
-        body.addView(row, params)
+    private fun addSummaryRow(grid: LinearLayout, first: View, second: View) {
+        val row = LinearLayout(host).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        fun cardParams() = LinearLayout.LayoutParams(0, host.dp(58f), 1f).apply {
+            marginStart = host.dp(3f)
+            marginEnd = host.dp(3f)
+        }
+        row.addView(first, cardParams())
+        row.addView(second, cardParams())
+        grid.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = host.dp(6f)
+        })
+    }
+
+    private fun summaryCard(label: String, value: String, onClick: (() -> Unit)? = null): View {
+        val card = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(host.dp(10f), host.dp(6f), host.dp(10f), host.dp(6f))
+            background = host.roundDrawable(host.SURFACE, 0xFF29242F.toInt(), 11)
+        }
+        card.addView(host.text(label, 11, host.MUTED).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        card.addView(host.text(value, 13, host.TEXT).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        if (onClick != null) {
+            card.contentDescription = "نمایش همهٔ ژانرهای کتاب"
+            card.isClickable = true
+            card.isFocusable = true
+            card.setOnClickListener { onClick() }
+            host.applyPressScale(card, .98f)
+        }
+        return card
     }
 
     private fun setManualBookRating(book: JSONObject, rating: Int, stars: List<View>) {

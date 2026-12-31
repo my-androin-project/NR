@@ -503,7 +503,7 @@ public final class MainActivity extends Activity {
         content.addView(title, titleParams);
         splashProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         splashProgress.setMax(100); splashProgress.setProgress(0);
-        splashProgress.setProgressDrawable(createSplashProgressDrawable());
+        splashProgress.setProgressDrawable(createThemedProgressDrawable());
         splashProgress.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(9));
         progressParams.topMargin = dp(13);
@@ -515,14 +515,19 @@ public final class MainActivity extends Activity {
         progressAnimator.start();
     }
 
-    Drawable createSplashProgressDrawable() {
+    GradientDrawable createThemeProgressFillDrawable(float radiusPx) {
+        GradientDrawable fill = new GradientDrawable();
+        themeCatalog.applyGradient(fill, accentIndex, PURPLE, radiusPx);
+        fill.setCornerRadius(radiusPx);
+        return fill;
+    }
+
+    Drawable createThemedProgressDrawable() {
         GradientDrawable track = new GradientDrawable();
         track.setShape(GradientDrawable.RECTANGLE);
-        track.setColor(lightTheme ? 0xFFDCD6E5 : 0xFF302A38);
+        track.setColor(SURFACE_ALT);
         track.setCornerRadius(dp(8));
-        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{PURPLE, SECONDARY_ACCENT});
-        fill.setCornerRadius(dp(8));
+        GradientDrawable fill = createThemeProgressFillDrawable(dp(8));
         ClipDrawable clippedFill = new ClipDrawable(fill, Gravity.LEFT, ClipDrawable.HORIZONTAL);
         LayerDrawable layers = new LayerDrawable(new Drawable[]{track, clippedFill});
         layers.setId(0, android.R.id.background);
@@ -1098,7 +1103,8 @@ public final class MainActivity extends Activity {
     void setPage(String nextPage) {
         if (nextPage == null || nextPage.isEmpty()) return;
         if (!suppressNavigationHistory && page != null && !page.isEmpty()
-                && !"dashboard".equals(page) && !page.equals(nextPage)) {
+                && !"dashboard".equals(page) && !"recommendations".equals(page)
+                && !page.equals(nextPage)) {
             navigationHistory.addLast(captureNavigationState());
         }
         page = nextPage;
@@ -1416,8 +1422,8 @@ public final class MainActivity extends Activity {
         if (target < 0) { toast("این کتاب کامل خوانده شده است."); return; }
         activeBookId = book.optString("id");
         activeCollectionId = book.optString("collectionId", "other");
-        bookInfoReturnPage = "recommendations";
-        chaptersReturnPage = "recommendations";
+        bookInfoReturnPage = "allBooks";
+        chaptersReturnPage = "allBooks";
         openReader(target);
     }
 
@@ -2556,7 +2562,7 @@ public final class MainActivity extends Activity {
         FrameLayout progressTrack = new FrameLayout(this);
         progressTrack.setBackground(roundDrawable(SURFACE_ALT, Color.TRANSPARENT, 3));
         readerProgress = new View(this);
-        readerProgress.setBackground(roundDrawable(PURPLE, Color.TRANSPARENT, 3));
+        readerProgress.setBackground(createThemeProgressFillDrawable(dp(3)));
         FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(0, dp(3), Gravity.LEFT);
         progressTrack.addView(readerProgress, progressParams);
         appColumn.addView(progressTrack, new LinearLayout.LayoutParams(-1, dp(3)));

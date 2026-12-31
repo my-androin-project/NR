@@ -263,14 +263,6 @@ internal class SettingsScreen(private val host: MainActivity) {
         }
         card.addView(FrameLayout(host).apply { background = preview },
             LinearLayout.LayoutParams(host.dp(30f), host.dp(30f)))
-        val label = host.text(host.themeCatalog.themeName(index), 12, host.TEXT).apply {
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-        }
-        card.addView(label, LinearLayout.LayoutParams(0, -1, 1f).apply {
-            rightMargin = host.dp(4f)
-        })
         card.setOnClickListener {
             host.accentIndex = index
             host.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit()
@@ -287,11 +279,9 @@ internal class SettingsScreen(private val host: MainActivity) {
             orientation = LinearLayout.VERTICAL
             setPadding(host.dp(4f), host.dp(4f), host.dp(4f), host.dp(4f))
         }
-        val name = host.edit("نام تم", false)
         val colors = host.edit("دو رنگ با ویرگول: #B69AFF, #7046C8", false).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
         }
-        form.addView(name, host.fieldParams())
         form.addView(colors, host.fieldParams())
         val dialog = AlertDialog.Builder(host).setTitle("تم جدید")
             .setView(host.dialogPadding(form)).setPositiveButton("افزودن", null)
@@ -299,10 +289,9 @@ internal class SettingsScreen(private val host: MainActivity) {
         dialog.setOnShowListener {
             host.styleDialogWindow(dialog)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val themeName = name.text.toString().trim()
                 val rawColors = colors.text.toString().split(',')
-                if (themeName.isEmpty() || rawColors.size != 2) {
-                    host.toast("نام تم و دقیقاً دو رنگ وارد کن.")
+                if (rawColors.size != 2) {
+                    host.toast("دقیقاً دو رنگ وارد کن.")
                     return@setOnClickListener
                 }
                 val parsedColors = JSONArray()
@@ -313,7 +302,7 @@ internal class SettingsScreen(private val host: MainActivity) {
                         parsedColors.put(Color.parseColor(value))
                     }
                     val themes = host.themeCatalog.customThemes()
-                    val theme = JSONObject().put("name", themeName).put("colors", parsedColors).put("favorite", false)
+                    val theme = JSONObject().put("colors", parsedColors).put("favorite", false)
                     themes.put(theme)
                     host.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit()
                         .putString("custom_themes", themes.toString()).apply()

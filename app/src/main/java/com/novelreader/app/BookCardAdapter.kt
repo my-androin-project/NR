@@ -58,9 +58,15 @@ internal class BookCardAdapter(private val host: MainActivity) : BaseAdapter() {
             selected -> if (host.lightTheme) 0xFFEDE3FA.toInt() else 0xFF241B2C.toInt()
             else -> host.SURFACE
         }
+        val cardStroke = when {
+            selected -> host.PURPLE
+            reaction > 0 -> if (host.lightTheme) 0xFF7BCB91.toInt() else 0xFF43A765.toInt()
+            reaction < 0 -> if (host.lightTheme) 0xFFE88787.toInt() else 0xFFC45A5A.toInt()
+            else -> 0xFF29242F.toInt()
+        }
         card.background = host.roundDrawable(
             cardColor,
-            if (selected) host.PURPLE else 0xFF29242F.toInt(),
+            cardStroke,
             13
         )
         card.isClickable = true
