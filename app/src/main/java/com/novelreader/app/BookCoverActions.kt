@@ -125,12 +125,6 @@ internal class BookCoverActions(
     }
 
     fun bindBookCover(image: ImageView, placeholder: View, book: JSONObject?) {
-        if (book?.optBoolean("coverFiltered", false) == true) {
-            image.tag = "filtered:${book.optString("id")}"
-            image.setImageDrawable(null)
-            placeholder.visibility = View.VISIBLE
-            return
-        }
         bindCover(image, placeholder, book?.optString("cover", "").orEmpty())
     }
 

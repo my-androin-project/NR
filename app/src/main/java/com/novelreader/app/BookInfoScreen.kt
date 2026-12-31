@@ -1,7 +1,6 @@
 package com.novelreader.app
 
 import android.app.AlertDialog
-import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,13 +9,11 @@ import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CompoundButton
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,7 +72,6 @@ internal class BookInfoScreen(private val host: MainActivity) {
         coverParams.gravity = Gravity.CENTER_HORIZONTAL
         coverParams.bottomMargin = host.dp(18f)
         body.addView(coverFrame, coverParams)
-        addCoverFilterSwitch(body, book, cover, coverPlaceholder)
 
         val chapters = book.optJSONArray("chapters")
         val chapterCount = chapters?.length() ?: 0
@@ -125,14 +121,6 @@ internal class BookInfoScreen(private val host: MainActivity) {
         card.gravity = Gravity.CENTER
         card.setPadding(host.dp(12f), host.dp(12f), host.dp(12f), host.dp(12f))
         card.background = host.roundDrawable(host.SURFACE, 0xFF29242F.toInt(), 11)
-        val title = host.text("علاقهٔ من به این کتاب", 14, host.TEXT)
-        title.gravity = Gravity.CENTER
-        card.addView(title)
-        val ratingLabel = host.text("", 12, host.MUTED)
-        ratingLabel.gravity = Gravity.CENTER
-        val labelParams = LinearLayout.LayoutParams(-1, -2)
-        labelParams.topMargin = host.dp(3f)
-        card.addView(ratingLabel, labelParams)
         val stars = LinearLayout(host)
         stars.gravity = Gravity.CENTER
         stars.layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -142,16 +130,46 @@ internal class BookInfoScreen(private val host: MainActivity) {
             val star = ratingStar(book.optInt("userRating", 0).coerceIn(0, 5) >= i, i)
             star.isClickable = true
             star.isFocusable = true
-            star.setOnClickListener { setManualBookRating(book, value, ratingLabel, starViews) }
+            star.setOnClickListener { setManualBookRating(book, value, starViews) }
             host.applyPressScale(star, .93f)
             starViews.add(star)
             stars.addView(star, LinearLayout.LayoutParams(host.dp(42f), host.dp(46f)))
         }
-        updateBookRatingLabel(ratingLabel, book.optInt("userRating", 0))
         val starsParams = LinearLayout.LayoutParams(-1, -2)
-        starsParams.topMargin = host.dp(4f)
         card.addView(stars, starsParams)
+        val reactions = LinearLayout(host).apply { gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        reactions.addView(reactionButton(book, 1, "thumb_up"), LinearLayout.LayoutParams(0, host.dp(44f), 1f).apply {
+            marginStart = host.dp(4f); marginEnd = host.dp(4f)
+        })
+        reactions.addView(reactionButton(book, -1, "thumb_down"), LinearLayout.LayoutParams(0, host.dp(44f), 1f).apply {
+            marginStart = host.dp(4f); marginEnd = host.dp(4f)
+        })
+        card.addView(reactions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = host.dp(6f) })
         return card
+    }
+
+    private fun reactionButton(book: JSONObject, reaction: Int, icon: String): View {
+        val button = FrameLayout(host)
+        val selected = book.optInt("bookReaction", 0) == reaction
+        button.addView(NativeIconView(host, icon, if (selected) Color.WHITE else host.MUTED), FrameLayout.LayoutParams(
+            host.dp(22f), host.dp(22f), Gravity.CENTER
+        ))
+        button.background = host.roundDrawable(
+            if (selected && reaction > 0) MainActivity.GREEN else if (selected) MainActivity.RED else host.SURFACE_ALT,
+            Color.TRANSPARENT, 9
+        )
+        button.contentDescription = if (reaction > 0) "لایک" else "دیسلایک"
+        button.isClickable = true
+        button.isFocusable = true
+        host.applyPressScale(button, .94f)
+        button.setOnClickListener {
+            val previous = book.optInt("bookReaction", 0)
+            host.putJson(book, "bookReaction", if (previous == reaction) 0 else reaction)
+            if (!host.saveLibrary()) host.putJson(book, "bookReaction", previous)
+            host.bookAdapter?.notifyDataSetChanged()
+            show(book)
+        }
+        return button
     }
 
     fun showGenres(book: JSONObject?) {
@@ -258,55 +276,11 @@ internal class BookInfoScreen(private val host: MainActivity) {
         body.addView(row, params)
     }
 
-    private fun addCoverFilterSwitch(body: LinearLayout, book: JSONObject, cover: ImageView, placeholder: View) {
-        val row = LinearLayout(host)
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        row.setPadding(host.dp(14f), 0, host.dp(12f), 0)
-        row.background = host.roundDrawable(host.SURFACE, 0xFF302A38.toInt(), 12)
-        val label = host.text("پوشاندن جلد در فهرست‌ها", 14, host.TEXT)
-        row.addView(label, LinearLayout.LayoutParams(0, -1, 1f))
-        val toggle = Switch(host)
-        toggle.isChecked = book.optBoolean("coverFiltered", false)
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            toggle.thumbTintList = ColorStateList(states, intArrayOf(host.PURPLE, host.MUTED))
-            toggle.trackTintList = ColorStateList(states, intArrayOf(
-                Color.argb(100, Color.red(host.PURPLE), Color.green(host.PURPLE), Color.blue(host.PURPLE)),
-                0xFF625D66.toInt()
-            ))
-        }
-        lateinit var listener: CompoundButton.OnCheckedChangeListener
-        listener = CompoundButton.OnCheckedChangeListener { button, checked ->
-            val previous = !checked
-            host.putJson(book, "coverFiltered", checked)
-            if (!host.saveLibrary()) {
-                host.putJson(book, "coverFiltered", previous)
-                button.setOnCheckedChangeListener(null)
-                button.isChecked = previous
-                button.setOnCheckedChangeListener(listener)
-                return@OnCheckedChangeListener
-            }
-            host.bindBookCover(cover, placeholder, book)
-        }
-        toggle.setOnCheckedChangeListener(listener)
-        row.addView(toggle, LinearLayout.LayoutParams(-2, -2))
-        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
-        val params = LinearLayout.LayoutParams(-1, host.dp(52f))
-        params.bottomMargin = host.dp(14f)
-        body.addView(row, params)
-    }
-
-    private fun updateBookRatingLabel(label: TextView, rating: Int) {
-        label.text = if (rating <= 0) "هنوز امتیازی ثبت نشده" else "امتیاز من: $rating از 5"
-    }
-
-    private fun setManualBookRating(book: JSONObject, rating: Int, label: TextView, stars: List<View>) {
+    private fun setManualBookRating(book: JSONObject, rating: Int, stars: List<View>) {
         val previous = book.optInt("userRating", 0)
         host.putJson(book, "userRating", rating)
         if (!host.saveLibrary()) host.putJson(book, "userRating", previous)
         val savedRating = book.optInt("userRating", 0).coerceIn(0, 5)
-        updateBookRatingLabel(label, savedRating)
         host.rebuildRecommendationWeights()
         host.persistRecommendationState()
         for (i in stars.indices) {

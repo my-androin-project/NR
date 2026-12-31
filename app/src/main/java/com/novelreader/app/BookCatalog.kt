@@ -38,6 +38,7 @@ object BookCatalog {
                 if (recent != 0) recent else first.optInt("orderIndex", 0).compareTo(second.optInt("orderIndex", 0))
             }
         }
+        result.sortByDescending { it.optInt("bookReaction", 0).coerceIn(-1, 1) }
         return result
     }
 

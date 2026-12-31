@@ -51,8 +51,15 @@ internal class BookCardAdapter(private val host: MainActivity) : BaseAdapter() {
         card.orientation = LinearLayout.VERTICAL
         card.tag = id
         card.setPadding(host.dp(7f), host.dp(7f), host.dp(7f), host.dp(4f))
+        val reaction = book.optInt("bookReaction", 0)
+        val cardColor = when {
+            reaction > 0 -> if (host.lightTheme) 0xFFDDF4E5.toInt() else 0xFF173A28.toInt()
+            reaction < 0 -> if (host.lightTheme) 0xFFFFE0E0.toInt() else 0xFF452020.toInt()
+            selected -> if (host.lightTheme) 0xFFEDE3FA.toInt() else 0xFF241B2C.toInt()
+            else -> host.SURFACE
+        }
         card.background = host.roundDrawable(
-            if (selected) (if (host.lightTheme) 0xFFEDE3FA.toInt() else 0xFF241B2C.toInt()) else host.SURFACE,
+            cardColor,
             if (selected) host.PURPLE else 0xFF29242F.toInt(),
             13
         )
