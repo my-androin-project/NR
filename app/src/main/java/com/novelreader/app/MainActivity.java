@@ -517,7 +517,7 @@ public final class MainActivity extends Activity {
 
     GradientDrawable createThemeProgressFillDrawable(float radiusPx) {
         GradientDrawable fill = new GradientDrawable();
-        themeCatalog.applyGradient(fill, accentIndex, PURPLE, radiusPx);
+        themeCatalog.applyGradient(fill, accentIndex, PURPLE, Math.round(radiusPx));
         fill.setCornerRadius(radiusPx);
         return fill;
     }
