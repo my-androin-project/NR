@@ -49,11 +49,13 @@ internal class BookInfoScreen(private val host: MainActivity) {
         }
 
         val scroll = ScrollView(host)
+        scroll.isFillViewport = true
         scroll.isVerticalScrollBarEnabled = false
         scroll.isHorizontalScrollBarEnabled = false
         val body = LinearLayout(host)
         body.orientation = LinearLayout.VERTICAL
-        body.setPadding(host.dp(18f), host.dp(14f), host.dp(18f), host.dp(22f))
+        // Fixed body height is 652dp; with the 62dp header the page uses 714dp total.
+        body.setPadding(host.dp(18f), host.dp(12f), host.dp(18f), host.dp(16f))
 
         val coverFrame = FrameLayout(host)
         coverFrame.background = host.roundDrawable(host.SURFACE_ALT, Color.TRANSPARENT, 12)
@@ -68,9 +70,9 @@ internal class BookInfoScreen(private val host: MainActivity) {
             FrameLayout.LayoutParams(host.dp(48f), host.dp(48f), Gravity.CENTER)
         )
         host.bindBookCover(cover, coverPlaceholder, book)
-        val coverParams = LinearLayout.LayoutParams(host.dp(166f), host.dp(230f))
+        val coverParams = LinearLayout.LayoutParams(host.dp(154f), host.dp(216f))
         coverParams.gravity = Gravity.CENTER_HORIZONTAL
-        coverParams.bottomMargin = host.dp(18f)
+        coverParams.bottomMargin = host.dp(12f)
         body.addView(coverFrame, coverParams)
 
         val chapters = book.optJSONArray("chapters")
@@ -83,13 +85,13 @@ internal class BookInfoScreen(private val host: MainActivity) {
         progress.progress = readPercent
         progress.progressDrawable = host.createThemedProgressDrawable()
         val progressParams = LinearLayout.LayoutParams(-1, host.dp(6f))
-        progressParams.bottomMargin = host.dp(16f)
+        progressParams.bottomMargin = host.dp(12f)
         body.addView(progress, progressParams)
 
         val descriptionValue = book.optString("description", "").trim()
         val descriptionLabel = host.text("توضیحات", 14, host.MUTED)
         descriptionLabel.gravity = Gravity.RIGHT
-        body.addView(descriptionLabel)
+        body.addView(descriptionLabel, LinearLayout.LayoutParams(-1, host.dp(20f)))
         val description = host.text(
             descriptionValue.ifEmpty { "توضیحی ثبت نشده" },
             15,
@@ -97,15 +99,23 @@ internal class BookInfoScreen(private val host: MainActivity) {
         )
         description.gravity = Gravity.RIGHT
         description.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-        description.setPadding(0, host.dp(6f), 0, host.dp(18f))
-        body.addView(description, LinearLayout.LayoutParams(-1, -2))
+        description.maxLines = 3
+        description.ellipsize = android.text.TextUtils.TruncateAt.END
+        description.setPadding(0, 0, 0, 0)
+        description.isClickable = descriptionValue.isNotEmpty()
+        description.isFocusable = descriptionValue.isNotEmpty()
+        if (descriptionValue.isNotEmpty()) {
+            description.contentDescription = "برای مشاهده توضیحات کامل لمس کنید"
+            description.setOnClickListener { showFullDescription(descriptionValue) }
+        }
+        body.addView(description, LinearLayout.LayoutParams(-1, host.dp(64f)))
 
         body.addView(createBookRatingControl(book), LinearLayout.LayoutParams(-1, -2))
         val chaptersButton = host.textButton(
             "رفتن به فهرست Chapters", "book", host.PURPLE
         ) { host.openChapters(book) }
-        val chaptersButtonParams = LinearLayout.LayoutParams(-1, host.dp(50f))
-        chaptersButtonParams.topMargin = host.dp(18f)
+        val chaptersButtonParams = LinearLayout.LayoutParams(-1, host.dp(48f))
+        chaptersButtonParams.topMargin = host.dp(12f)
         body.addView(chaptersButton, chaptersButtonParams)
 
         scroll.addView(body)
@@ -116,7 +126,7 @@ internal class BookInfoScreen(private val host: MainActivity) {
         val card = LinearLayout(host)
         card.orientation = LinearLayout.VERTICAL
         card.gravity = Gravity.CENTER
-        card.setPadding(host.dp(12f), host.dp(12f), host.dp(12f), host.dp(12f))
+        card.setPadding(host.dp(10f), host.dp(10f), host.dp(10f), host.dp(10f))
         card.background = host.roundDrawable(host.SURFACE, 0xFF29242F.toInt(), 11)
         val stars = LinearLayout(host)
         stars.gravity = Gravity.CENTER
@@ -130,19 +140,45 @@ internal class BookInfoScreen(private val host: MainActivity) {
             star.setOnClickListener { setManualBookRating(book, value, starViews) }
             host.applyPressScale(star, .93f)
             starViews.add(star)
-            stars.addView(star, LinearLayout.LayoutParams(host.dp(42f), host.dp(46f)))
+            stars.addView(star, LinearLayout.LayoutParams(host.dp(42f), host.dp(44f)))
         }
         val starsParams = LinearLayout.LayoutParams(-1, -2)
         card.addView(stars, starsParams)
         val reactions = LinearLayout(host).apply { gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR }
-        reactions.addView(reactionButton(book, 1, "thumb_up"), LinearLayout.LayoutParams(0, host.dp(44f), 1f).apply {
+        reactions.addView(reactionButton(book, 1, "thumb_up"), LinearLayout.LayoutParams(0, host.dp(40f), 1f).apply {
             marginStart = host.dp(4f); marginEnd = host.dp(4f)
         })
-        reactions.addView(reactionButton(book, -1, "thumb_down"), LinearLayout.LayoutParams(0, host.dp(44f), 1f).apply {
+        reactions.addView(reactionButton(book, -1, "thumb_down"), LinearLayout.LayoutParams(0, host.dp(40f), 1f).apply {
             marginStart = host.dp(4f); marginEnd = host.dp(4f)
         })
         card.addView(reactions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = host.dp(6f) })
         return card
+    }
+
+    private fun showFullDescription(description: String) {
+        val text = host.text(description, 15, host.TEXT).apply {
+            gravity = Gravity.RIGHT
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setLineSpacing(host.dp(3f).toFloat(), 1.15f)
+            setPadding(host.dp(18f), host.dp(12f), host.dp(18f), host.dp(12f))
+        }
+        val scroll = ScrollView(host).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(text, ViewGroup.LayoutParams(-1, -2))
+        }
+        val maxHeight = min(host.dp(420f), (host.resources.displayMetrics.heightPixels * .55f).toInt())
+        val content = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(scroll, LinearLayout.LayoutParams(-1, maxHeight))
+        }
+        val dialog = AlertDialog.Builder(host)
+            .setTitle("توضیحات")
+            .setView(content)
+            .setPositiveButton("بستن", null)
+            .create()
+        dialog.show()
+        host.styleDialogWindow(dialog)
     }
 
     private fun reactionButton(book: JSONObject, reaction: Int, icon: String): View {
@@ -281,7 +317,7 @@ internal class BookInfoScreen(private val host: MainActivity) {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        fun cardParams() = LinearLayout.LayoutParams(0, host.dp(58f), 1f).apply {
+        fun cardParams() = LinearLayout.LayoutParams(0, host.dp(56f), 1f).apply {
             marginStart = host.dp(3f)
             marginEnd = host.dp(3f)
         }
