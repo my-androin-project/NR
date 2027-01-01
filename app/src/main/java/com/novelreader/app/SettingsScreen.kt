@@ -140,7 +140,6 @@ internal class SettingsScreen(private val host: MainActivity) {
         val preferences = host.getSharedPreferences(preferenceFile, Context.MODE_PRIVATE)
         val row = switchRow(label, preferences.getBoolean(key, defaultValue)) { checked ->
             preferences.edit().putBoolean(key, checked).apply()
-            if (key == "enabled.colloquializer" && host.page == "reader") host.showReader()
         }
         body.addView(row, LinearLayout.LayoutParams(-1, host.dp(52f)).apply {
             bottomMargin = host.dp(8f)

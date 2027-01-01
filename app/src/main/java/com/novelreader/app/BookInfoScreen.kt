@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
@@ -12,7 +13,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
@@ -77,16 +77,14 @@ internal class BookInfoScreen(private val host: MainActivity) {
 
         val chapters = book.optJSONArray("chapters")
         val chapterCount = chapters?.length() ?: 0
-        val readPercent = host.bookReadPercent(book)
+        val chapterStatuses = LibraryMetrics.chapterStatusCounts(book)
+        val readPercent = if (chapterStatuses.total == 0) 0
+            else Math.round(chapterStatuses.read * 100f / chapterStatuses.total)
         body.addView(createBookSummaryGrid(book, chapterCount, readPercent))
 
-        val progress = ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal)
-        progress.max = 100
-        progress.progress = readPercent
-        progress.progressDrawable = host.createThemedProgressDrawable()
         val progressParams = LinearLayout.LayoutParams(-1, host.dp(6f))
         progressParams.bottomMargin = host.dp(12f)
-        body.addView(progress, progressParams)
+        body.addView(createChapterStatusBar(chapterStatuses), progressParams)
 
         val descriptionValue = book.optString("description", "").trim()
         val descriptionLabel = host.text("توضیحات", 14, host.MUTED)
@@ -307,9 +305,48 @@ internal class BookInfoScreen(private val host: MainActivity) {
         addSummaryRow(
             grid,
             summaryCard("فصل‌ها", chapterCount.toString()),
-            summaryCard("مطالعه", "$readPercent٪")
+            summaryCard("خوانده‌شده", "$readPercent٪")
         )
         return grid
+    }
+
+    private fun createChapterStatusBar(statuses: LibraryMetrics.ChapterStatusCounts): View {
+        val counts = intArrayOf(statuses.unwritten, statuses.writtenUnread, statuses.read)
+        val colors = intArrayOf(host.PURPLE, host.SECONDARY_ACCENT, MainActivity.GREEN)
+        return object : View(host) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (width <= 0 || height <= 0) return
+                val bounds = RectF(0f, 0f, width.toFloat(), height.toFloat())
+                val radius = bounds.height() / 2f
+                paint.color = host.SURFACE_ALT
+                canvas.drawRoundRect(bounds, radius, radius, paint)
+                if (statuses.total == 0) return
+
+                val save = canvas.save()
+                canvas.clipPath(Path().apply {
+                    addRoundRect(bounds, radius, radius, Path.Direction.CW)
+                })
+                var left = 0f
+                for (index in counts.indices) {
+                    val right = if (index == counts.lastIndex) width.toFloat()
+                        else left + width * counts[index].toFloat() / statuses.total
+                    if (counts[index] > 0 && right > left) {
+                        paint.color = colors[index]
+                        canvas.drawRect(left, 0f, right, height.toFloat(), paint)
+                    }
+                    left = right
+                }
+                canvas.restoreToCount(save)
+            }
+        }.apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            contentDescription = "فصل‌های نوشته‌نشده: ${statuses.unwritten}، " +
+                "نوشته‌شده و خوانده‌نشده: ${statuses.writtenUnread}، " +
+                "خوانده‌شده: ${statuses.read}"
+        }
     }
 
     private fun addSummaryRow(grid: LinearLayout, first: View, second: View) {

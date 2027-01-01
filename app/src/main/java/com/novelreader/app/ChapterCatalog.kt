@@ -126,9 +126,11 @@ object ChapterCatalog {
 
     @JvmStatic
     fun remainingTimeLabel(chapter: JSONObject?): String {
-        if (chapter == null || !chapter.optBoolean("hasText") || !chapter.optBoolean("end")) return "0 min"
+        if (chapter == null) return "0 min"
+        val status = LibraryMetrics.chapterStatus(chapter)
+        if (status == LibraryMetrics.ChapterStatus.UNWRITTEN) return "0 min"
         val totalMinutes = maxOf(0, chapter.optInt("estimatedMinutes", 0))
-        val percent = if (chapter.optBoolean("done")) 100
+        val percent = if (status == LibraryMetrics.ChapterStatus.READ) 100
             else chapter.optInt("percent", 0).coerceIn(0, 100)
         val remaining = ceil(totalMinutes * (100 - percent) / 100.0).toLong()
         if (remaining <= 0) return "0 min"
@@ -144,7 +146,7 @@ object ChapterCatalog {
         if (chapters.length() == 0) return 0
         for (i in 0 until chapters.length()) {
             val chapter = chapters.optJSONObject(i)
-            if (chapter == null || !chapter.optBoolean("end", false) || !chapter.optBoolean("done")) {
+            if (LibraryMetrics.chapterStatus(chapter) != LibraryMetrics.ChapterStatus.READ) {
                 return i
             }
         }

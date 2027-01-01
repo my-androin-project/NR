@@ -106,7 +106,6 @@ internal class ChapterListScreen(private val host: MainActivity) {
                 val before = host.library.toString()
                 val bookFolder = book.optString("id", "")
                 val chapterFiles = ArrayList<String>()
-                val originalFiles = ArrayList<String>()
                 val kept = JSONArray()
 
                 for (index in 0 until chapters.length()) {
@@ -118,7 +117,6 @@ internal class ChapterListScreen(private val host: MainActivity) {
                     val chapterId = chapter.optString("id", "")
                     if (chapterId.isNotEmpty()) {
                         chapterFiles.add(chapterId + ".txt")
-                        originalFiles.add(host.chapterOriginalFileName(chapter))
                     }
                 }
 
@@ -136,9 +134,6 @@ internal class ChapterListScreen(private val host: MainActivity) {
                 var filesDeleted = true
                 for (file in chapterFiles) {
                     if (!host.storage.deleteChapterFile(bookFolder, file)) filesDeleted = false
-                }
-                for (file in originalFiles) {
-                    if (!host.storage.deleteChapterOriginal(file)) filesDeleted = false
                 }
                 refreshSelection()
                 if (!filesDeleted) host.toast("Chapters removed; some unused files could not be deleted.")

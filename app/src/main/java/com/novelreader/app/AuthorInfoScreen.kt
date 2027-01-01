@@ -1,6 +1,7 @@
 package com.novelreader.app
 
 import android.app.AlertDialog
+import android.graphics.Color
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -87,7 +88,7 @@ internal class AuthorInfoScreen(private val host: MainActivity) {
 
     fun showLibraryHelp() {
         val help = host.text(
-            "برای دیدن جزئیات، روی کارت نویسنده بزن. دکمهٔ کتاب‌های این نویسنده، کتابخانهٔ اصلی را با جستجوی همان نویسنده باز می‌کند. قلب، نویسنده را به علاقه‌مندی‌ها اضافه می‌کند و آیکون کارت برای تعیین جنسیت است.",
+            "برای دیدن جزئیات، روی کارت نویسنده بزن. دکمهٔ کتاب‌های این نویسنده، کتابخانهٔ اصلی را با جستجوی همان نویسنده باز می‌کند. لایک، نویسنده را به علاقه‌مندی‌ها اضافه می‌کند و کادر جنسیت در جزئیات نویسنده برای تغییر آن است.",
             15, host.TEXT
         ).apply {
             gravity = Gravity.CENTER
@@ -136,71 +137,27 @@ internal class AuthorInfoScreen(private val host: MainActivity) {
             setOnClickListener { host.copyToClipboard("author", currentAuthor) }
         }
 
-        val scroll = ScrollView(host).apply { isVerticalScrollBarEnabled = false }
+        val scroll = ScrollView(host).apply {
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+        }
         val body = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(host.dp(18f), host.dp(18f), host.dp(18f), host.dp(24f))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(host.dp(18f), host.dp(12f), host.dp(18f), host.dp(16f))
         }
         val iconBox = FrameLayout(host).apply {
             background = host.roundDrawable(host.SURFACE, 0xFF40384A.toInt(), 22)
             addView(NativeIconView(host, host.authorIcon(currentAuthor), host.PURPLE),
-                FrameLayout.LayoutParams(host.dp(60f), host.dp(60f), Gravity.CENTER))
-            contentDescription = "انتخاب جنسیت نویسنده"
-            setOnClickListener {
-                showGenderPicker(host.authorGender(currentAuthor)) { gender ->
-                    host.setAuthorGender(currentAuthor, gender)
-                    showPage(currentAuthor)
-                }
-            }
+                FrameLayout.LayoutParams(host.dp(64f), host.dp(64f), Gravity.CENTER))
+            contentDescription = "نماد نویسنده"
         }
-        val iconParams = LinearLayout.LayoutParams(host.dp(88f), host.dp(88f)).apply {
+        val iconParams = LinearLayout.LayoutParams(host.dp(116f), host.dp(116f)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             bottomMargin = host.dp(12f)
         }
         body.addView(iconBox, iconParams)
 
-        body.addView(host.textButton(
-            "جنسیت: ${genderLabel(host.authorGender(currentAuthor))}",
-            genderIcon(host.authorGender(currentAuthor)), host.PURPLE
-        ) {
-            showGenderPicker(host.authorGender(currentAuthor)) { gender ->
-                host.setAuthorGender(currentAuthor, gender)
-                showPage(currentAuthor)
-            }
-        }, LinearLayout.LayoutParams(-1, host.dp(46f)).apply { bottomMargin = host.dp(10f) })
-
-        val feedback = LinearLayout(host).apply {
-            gravity = Gravity.CENTER
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-        }
-        val liked = host.containsIgnoreCase(host.favoriteAuthorPreferences, currentAuthor)
-        val disliked = host.containsIgnoreCase(host.dislikedAuthorPreferences, currentAuthor)
-        feedback.addView(host.plainIconButton("thumb_up", if (liked) MainActivity.GREEN else host.MUTED,
-            Runnable {
-                host.toggleFavoriteAuthor(currentAuthor)
-                showPage(currentAuthor)
-            }), LinearLayout.LayoutParams(host.dp(48f), host.dp(42f)))
-        feedback.addView(host.plainIconButton("thumb_down", if (disliked) MainActivity.RED else host.MUTED,
-            Runnable {
-                host.toggleDislikedAuthor(currentAuthor)
-                showPage(currentAuthor)
-            }), LinearLayout.LayoutParams(host.dp(48f), host.dp(42f)))
-        body.addView(feedback, LinearLayout.LayoutParams(-1, host.dp(46f)).apply {
-            bottomMargin = host.dp(12f)
-        })
-
-        val descriptionValue = detail?.optString("description", "")?.trim().orEmpty()
-        body.addView(host.text("توضیحات کوتاه", 14, host.MUTED).apply { gravity = Gravity.RIGHT })
-        body.addView(host.text(
-            if (descriptionValue.isEmpty()) "توضیحی ثبت نشده" else descriptionValue,
-            15,
-            if (descriptionValue.isEmpty()) host.MUTED else host.TEXT
-        ).apply {
-            gravity = Gravity.RIGHT
-            setPadding(0, host.dp(6f), 0, host.dp(18f))
-        })
-
-        host.addBookInfoLine(body, "تعداد کتاب", host.authorBookCount(currentAuthor).toString())
         var readingMillis = 0L
         val books: JSONArray? = host.library.optJSONArray("books")
         if (books != null) {
@@ -210,12 +167,168 @@ internal class AuthorInfoScreen(private val host: MainActivity) {
                 readingMillis += host.readingStats?.totalForBook(book.optString("id")) ?: 0L
             }
         }
-        host.addBookInfoLine(body, "زمان مطالعه", host.formatReadingTime(readingMillis))
+
+        body.addView(createAuthorSummaryGrid(currentAuthor, readingMillis))
+
+        val descriptionValue = detail?.optString("description", "")?.trim().orEmpty()
+        body.addView(host.text("توضیحات", 14, host.MUTED).apply { gravity = Gravity.RIGHT },
+            LinearLayout.LayoutParams(-1, host.dp(20f)).apply { topMargin = host.dp(8f) })
+        val description = host.text(
+            descriptionValue.ifEmpty { "توضیحی ثبت نشده" },
+            15,
+            if (descriptionValue.isEmpty()) host.MUTED else host.TEXT
+        ).apply {
+            gravity = Gravity.RIGHT
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            isClickable = descriptionValue.isNotEmpty()
+            isFocusable = descriptionValue.isNotEmpty()
+            if (descriptionValue.isNotEmpty()) {
+                contentDescription = "برای مشاهده توضیحات کامل لمس کنید"
+                setOnClickListener { showFullDescription(descriptionValue) }
+            }
+        }
+        body.addView(description, LinearLayout.LayoutParams(-1, host.dp(64f)))
+
+        body.addView(createAuthorFeedbackControl(currentAuthor),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = host.dp(8f) })
         body.addView(host.textButton("کتاب‌های این نویسنده", "book", host.PURPLE,
             Runnable { host.showAllBooksForAuthor(currentAuthor) }),
-            LinearLayout.LayoutParams(-1, host.dp(50f)))
+            LinearLayout.LayoutParams(-1, host.dp(48f)).apply { topMargin = host.dp(12f) })
         scroll.addView(body)
         host.appColumn.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun createAuthorSummaryGrid(author: String, readingMillis: Long): LinearLayout {
+        val grid = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val firstRow = LinearLayout(host).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        firstRow.addView(authorSummaryCard("جنسیت", genderLabel(host.authorGender(author))) {
+            showGenderPicker(host.authorGender(author)) { gender ->
+                host.setAuthorGender(author, gender)
+                showPage(author)
+            }
+        }, authorSummaryParams())
+        firstRow.addView(authorSummaryCard("کتاب‌ها", host.authorBookCount(author).toString()),
+            authorSummaryParams())
+        grid.addView(firstRow, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = host.dp(6f)
+        })
+        grid.addView(authorSummaryCard("زمان مطالعه", host.formatReadingTime(readingMillis)),
+            LinearLayout.LayoutParams(-1, host.dp(56f)))
+        return grid
+    }
+
+    private fun authorSummaryParams() = LinearLayout.LayoutParams(0, host.dp(56f), 1f).apply {
+        marginStart = host.dp(3f)
+        marginEnd = host.dp(3f)
+    }
+
+    private fun authorSummaryCard(label: String, value: String, onClick: (() -> Unit)? = null): View {
+        val card = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(host.dp(10f), host.dp(6f), host.dp(10f), host.dp(6f))
+            background = host.roundDrawable(host.SURFACE, 0xFF29242F.toInt(), 11)
+        }
+        card.addView(host.text(label, 11, host.MUTED).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        card.addView(host.text(value, 13, host.TEXT).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        if (onClick != null) {
+            card.contentDescription = "تغییر جنسیت نویسنده"
+            card.isClickable = true
+            card.isFocusable = true
+            card.setOnClickListener { onClick() }
+            host.applyPressScale(card, .98f)
+        }
+        return card
+    }
+
+    private fun createAuthorFeedbackControl(author: String): LinearLayout {
+        val card = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(host.dp(10f), host.dp(8f), host.dp(10f), host.dp(8f))
+            background = host.roundDrawable(host.SURFACE, 0xFF29242F.toInt(), 11)
+        }
+        val reactions = LinearLayout(host).apply {
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        reactions.addView(authorReactionButton(author, true),
+            LinearLayout.LayoutParams(0, host.dp(40f), 1f).apply {
+                marginStart = host.dp(4f)
+                marginEnd = host.dp(4f)
+            })
+        reactions.addView(authorReactionButton(author, false),
+            LinearLayout.LayoutParams(0, host.dp(40f), 1f).apply {
+                marginStart = host.dp(4f)
+                marginEnd = host.dp(4f)
+            })
+        card.addView(reactions, LinearLayout.LayoutParams(-1, -2))
+        return card
+    }
+
+    private fun authorReactionButton(author: String, positive: Boolean): View {
+        val reaction = if (positive) "thumb_up" else "thumb_down"
+        val button = FrameLayout(host)
+        val selected = if (positive) host.containsIgnoreCase(host.favoriteAuthorPreferences, author)
+            else host.containsIgnoreCase(host.dislikedAuthorPreferences, author)
+        val icon = NativeIconView(host, reaction, if (selected) Color.WHITE else host.MUTED)
+        button.addView(icon, FrameLayout.LayoutParams(host.dp(22f), host.dp(22f), Gravity.CENTER))
+        button.background = host.roundDrawable(
+            if (selected && positive) MainActivity.GREEN
+            else if (selected) MainActivity.RED
+            else host.SURFACE_ALT,
+            Color.TRANSPARENT,
+            9
+        )
+        button.contentDescription = if (positive) "لایک نویسنده" else "دیسلایک نویسنده"
+        button.isClickable = true
+        button.isFocusable = true
+        host.applyPressScale(button, .94f)
+        button.setOnClickListener {
+            if (positive) host.toggleFavoriteAuthor(author) else host.toggleDislikedAuthor(author)
+            showPage(author)
+        }
+        return button
+    }
+
+    private fun showFullDescription(description: String) {
+        val text = host.text(description, 15, host.TEXT).apply {
+            gravity = Gravity.RIGHT
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setLineSpacing(host.dp(3f).toFloat(), 1.15f)
+            setPadding(host.dp(18f), host.dp(12f), host.dp(18f), host.dp(12f))
+        }
+        val scroll = ScrollView(host).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(text, android.view.ViewGroup.LayoutParams(-1, -2))
+        }
+        val maxHeight = minOf(host.dp(420f), (host.resources.displayMetrics.heightPixels * .55f).toInt())
+        val dialog = AlertDialog.Builder(host)
+            .setTitle("توضیحات")
+            .setView(LinearLayout(host).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(scroll, LinearLayout.LayoutParams(-1, maxHeight))
+            })
+            .setPositiveButton("بستن", null)
+            .create()
+        dialog.show()
+        host.styleDialogWindow(dialog)
     }
 
     fun showEditDialog(originalName: String) {

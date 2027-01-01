@@ -5,6 +5,20 @@ import org.json.JSONObject
 
 /** Read-only library calculations shared by the book, chapter, and collection screens. */
 object LibraryMetrics {
+    enum class ChapterStatus {
+        UNWRITTEN,
+        WRITTEN_UNREAD,
+        READ,
+    }
+
+    data class ChapterStatusCounts(
+        val unwritten: Int,
+        val writtenUnread: Int,
+        val read: Int,
+    ) {
+        val total: Int get() = unwritten + writtenUnread + read
+    }
+
     @JvmStatic
     fun seriesBookNumber(book: JSONObject?): Int {
         if (book == null) return 0
@@ -41,14 +55,39 @@ object LibraryMetrics {
         var total = 0
         for (i in 0 until chapters.length()) {
             val chapter = chapters.optJSONObject(i) ?: continue
-            val percent = when {
-                !chapter.optBoolean("end", false) -> 0
-                chapter.optBoolean("done") -> 100
-                else -> chapter.optInt("percent", 0)
+            val percent = when (chapterStatus(chapter)) {
+                ChapterStatus.UNWRITTEN -> 0
+                ChapterStatus.READ -> 100
+                ChapterStatus.WRITTEN_UNREAD -> chapter.optInt("percent", 0)
             }
             total += percent.coerceIn(0, 100)
         }
         return Math.round(total / chapters.length().toFloat())
+    }
+
+    @JvmStatic
+    fun chapterStatus(chapter: JSONObject?): ChapterStatus {
+        if (chapter == null || !chapter.optBoolean("hasText", false) ||
+            !chapter.optBoolean("end", false)
+        ) return ChapterStatus.UNWRITTEN
+        return if (chapter.optBoolean("done", false)) ChapterStatus.READ
+            else ChapterStatus.WRITTEN_UNREAD
+    }
+
+    @JvmStatic
+    fun chapterStatusCounts(book: JSONObject?): ChapterStatusCounts {
+        val chapters = book?.optJSONArray("chapters") ?: return ChapterStatusCounts(0, 0, 0)
+        var unwritten = 0
+        var writtenUnread = 0
+        var read = 0
+        for (i in 0 until chapters.length()) {
+            when (chapterStatus(chapters.optJSONObject(i))) {
+                ChapterStatus.UNWRITTEN -> unwritten++
+                ChapterStatus.WRITTEN_UNREAD -> writtenUnread++
+                ChapterStatus.READ -> read++
+            }
+        }
+        return ChapterStatusCounts(unwritten, writtenUnread, read)
     }
 
     @JvmStatic
@@ -64,7 +103,7 @@ object LibraryMetrics {
             for (j in 0 until chapters.length()) {
                 val chapter = chapters.optJSONObject(j) ?: continue
                 total++
-                if (chapter.optBoolean("done", false)) read++
+                if (chapterStatus(chapter) == ChapterStatus.READ) read++
             }
         }
         return if (total == 0) 0 else minOf(100, read * 100 / total)

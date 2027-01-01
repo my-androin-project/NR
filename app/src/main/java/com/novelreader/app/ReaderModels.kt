@@ -15,12 +15,6 @@ class ResumeTarget(
     @JvmField val chapterPosition: Int,
 )
 
-class ColloquializerRule(source: String, replacement: String, exceptions: List<String>) {
-    @JvmField val source: String = source
-    @JvmField val replacement: String = replacement
-    @JvmField val exceptions: ArrayList<String> = ArrayList(exceptions)
-}
-
 class NavigationState {
     @JvmField var page: String? = null
     @JvmField var activeBookId: String? = null

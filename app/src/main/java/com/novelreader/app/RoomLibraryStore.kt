@@ -44,11 +44,9 @@ interface LibraryRowDao {
     fun delete(section: String, itemId: String)
 }
 
-@Database(entities = [LibraryRow::class, ColloquialRuleRow::class, ColloquialFolderRow::class],
-    version = 2, exportSchema = false)
+@Database(entities = [LibraryRow::class], version = 3, exportSchema = false)
 abstract class LibraryRoomDatabase : RoomDatabase() {
     abstract fun rows(): LibraryRowDao
-    abstract fun colloquialRules(): ColloquialRuleDao
 }
 
 /** Keeps each library item in Room while the current UI continues to use its in-memory JSON model. */
@@ -57,15 +55,23 @@ class RoomLibraryStore(context: Context) {
         context.applicationContext,
         LibraryRoomDatabase::class.java,
         DATABASE_NAME,
-    ).addMigrations(object : Migration(1, 2) {
-        override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("CREATE TABLE IF NOT EXISTS colloquial_rules (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, source TEXT NOT NULL, replacement TEXT NOT NULL, exceptions TEXT NOT NULL, folderId INTEGER NOT NULL)")
-            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_colloquial_rules_source ON colloquial_rules (source)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS index_colloquial_rules_folderId ON colloquial_rules (folderId)")
-            db.execSQL("CREATE TABLE IF NOT EXISTS colloquial_folders (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, parentId INTEGER NOT NULL, name TEXT NOT NULL)")
-            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_colloquial_folders_parentId_name ON colloquial_folders (parentId, name)")
-        }
-    }).allowMainThreadQueries().build()
+    ).addMigrations(
+        object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS colloquial_rules (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, source TEXT NOT NULL, replacement TEXT NOT NULL, exceptions TEXT NOT NULL, folderId INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_colloquial_rules_source ON colloquial_rules (source)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_colloquial_rules_folderId ON colloquial_rules (folderId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS colloquial_folders (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, parentId INTEGER NOT NULL, name TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_colloquial_folders_parentId_name ON colloquial_folders (parentId, name)")
+            }
+        },
+        object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS colloquial_rules")
+                db.execSQL("DROP TABLE IF EXISTS colloquial_folders")
+            }
+        },
+    ).allowMainThreadQueries().build()
     private val dao = database.rows()
     private var cachedRows: Map<String, LibraryRow> = HashMap()
 

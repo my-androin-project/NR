@@ -29,8 +29,9 @@ internal class ChapterCardAdapter(private val host: MainActivity) : BaseAdapter(
         val selecting = host.selectedChapterKeys.isNotEmpty()
         val selected = host.selectedChapterKeys.contains(key)
         val hasText = chapter.optBoolean("hasText")
-        val finishedWriting = hasText && chapter.optBoolean("end")
-        val done = finishedWriting && chapter.optBoolean("done")
+        val chapterStatus = LibraryMetrics.chapterStatus(chapter)
+        val finishedWriting = chapterStatus != LibraryMetrics.ChapterStatus.UNWRITTEN
+        val done = chapterStatus == LibraryMetrics.ChapterStatus.READ
 
         val row = LinearLayout(host)
         row.orientation = LinearLayout.VERTICAL

@@ -85,11 +85,8 @@ import java.util.concurrent.Executors;
 /** Native Android reader. It intentionally uses platform Views only: no WebView or UI libraries. */
 public final class MainActivity extends Activity {
     static final int REQUEST_FOLDER = 41;
-    static final int REQUEST_COLLOQUIALIZER = 43;
     static final int REQUEST_BOOK_JSON = 44;
-    static final int REQUEST_CHAPTER_TEXT = 45;
     static final int REQUEST_PROFILE_PHOTO = 46;
-    static final int REQUEST_COLLOQUIALIZER_EXPORT = 47;
     private static final int SWIPE_MIN_DISTANCE = 50;
     private static final int SWIPE_THRESHOLD_VELOCITY = 100;
     private static final int SWIPE_MAX_OFF_PATH = 180;
@@ -130,14 +127,12 @@ public final class MainActivity extends Activity {
             new BookRecommendationEngine.UserPreferences();
     final BookRecommendationEngine recommendationEngine =
             new BookRecommendationEngine(recommendationPreferences);
-    final ExecutorService colloquializerExecutor = Executors.newSingleThreadExecutor();
     final ExecutorService chapterIoExecutor = Executors.newSingleThreadExecutor();
     private BookCoverStore coverStore;
     private BookCoverDownloader coverDownloader;
     private BookCoverActions coverActions;
     ThemeCatalog themeCatalog;
     NativeUiComponents uiComponents;
-    ChapterColloquializerProcessor chapterColloquializerProcessor;
     NovelStorage storage;
     private RoomLibraryStore libraryStore;
     ReadingPositionStore readingPositionStore;
@@ -154,8 +149,6 @@ public final class MainActivity extends Activity {
     String activeBookId;
     String activeCollectionId = "other";
     private String activeAuthor = "";
-    String pendingChapterTextBookId;
-    String pendingChapterTextChapterId;
     String bookShelfSearchQuery = "";
     String bookShelfReturnPage = "collections";
     String collectionBooksReturnPage = "collections";
@@ -166,8 +159,6 @@ public final class MainActivity extends Activity {
     JSONObject readerRestoreState;
     boolean chapterEnd;
     boolean chapterDirty;
-    boolean chapterColloquialized;
-    boolean applyingChapterColloquializer;
     boolean restoringScroll;
     private Runnable saveRunnable;
     Runnable progressRunnable;
@@ -183,10 +174,6 @@ public final class MainActivity extends Activity {
     private TextView batteryPercentView;
     private ImageView batteryLevelIcon;
     private boolean batteryReceiverRegistered;
-    ColloquializerStore colloquializerStore;
-    FrameLayout readerActionButton;
-    NativeIconView readerActionIcon;
-    ProgressBar readerActionSpinner;
     LinearLayout readerBottomBar;
     private String activeReorderType;
     private String activeReorderSourceId;
@@ -249,7 +236,6 @@ public final class MainActivity extends Activity {
     private CollectionScreens collectionScreens;
     private ChapterListScreen chapterListScreen;
     private BookLibraryScreen bookLibraryScreen;
-    private ColloquializerSettingsScreen colloquializerSettingsScreen;
     private UserProfileScreen userProfileScreen;
     private BookJsonImportScreen bookJsonImportScreen;
     private BookEditorDialogScreen bookEditorDialogScreen;
@@ -316,9 +302,6 @@ public final class MainActivity extends Activity {
         resumeReadingPrompt = new ResumeReadingPrompt(this);
         bookJsonPromptStore = new BookJsonPromptStore(this);
         libraryStore = new RoomLibraryStore(this);
-        colloquializerStore = new ColloquializerStore(this, storage,
-                getSharedPreferences("extensions", MODE_PRIVATE), libraryStore.getDatabase());
-        chapterColloquializerProcessor = new ChapterColloquializerProcessor(storage, colloquializerStore);
         recommendationState = getSharedPreferences("recommendations", MODE_PRIVATE);
         recommendationStateStore = new RecommendationStateStore(
                 recommendationState, recommendationUserState, recommendationPreferences);
@@ -573,18 +556,6 @@ public final class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) loadImageForCover(data.getData());
             return;
         }
-        if (requestCode == REQUEST_COLLOQUIALIZER) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                importColloquializerRules(data.getData());
-            }
-            return;
-        }
-        if (requestCode == REQUEST_COLLOQUIALIZER_EXPORT) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                colloquializerSettingsUi().exportRules(data.getData());
-            }
-            return;
-        }
         if (requestCode == REQUEST_PROFILE_PHOTO) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 profileUi().savePhoto(data.getData());
@@ -595,15 +566,6 @@ public final class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 if (bookJsonInputDialog != null) bookJsonInputDialog.dismiss();
                 importBookJson(data.getData());
-            }
-            return;
-        }
-        if (requestCode == REQUEST_CHAPTER_TEXT) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                importChapterText(data.getData());
-            } else {
-                pendingChapterTextBookId = null;
-                pendingChapterTextChapterId = null;
             }
             return;
         }
@@ -836,11 +798,6 @@ public final class MainActivity extends Activity {
             closeDrawer();
             showRecommendationSettings();
         }, true);
-        addDrawerAction(drawerSettingsOptions, "محاوره‌ای‌ساز", "scan_text", SECONDARY_ACCENT, () -> {
-            endRecommendationSession();
-            closeDrawer();
-            showColloquializer();
-        }, true);
         addDrawerAction(drawerSettingsOptions, "تم‌ها", "settings", SECONDARY_ACCENT, () -> {
             endRecommendationSession();
             closeDrawer();
@@ -944,19 +901,6 @@ public final class MainActivity extends Activity {
         drawerLibrariesExpanded = drawerAccordion.isExpanded(drawerLibraryOptions);
     }
 
-    private ColloquializerSettingsScreen colloquializerSettingsUi() {
-        if (colloquializerSettingsScreen == null) {
-            colloquializerSettingsScreen = new ColloquializerSettingsScreen(this);
-        }
-        return colloquializerSettingsScreen;
-    }
-
-    private void showColloquializer() { colloquializerSettingsUi().show(); }
-
-    private void showColloquializerHelp() { colloquializerSettingsUi().showHelp(); }
-
-    private void importColloquializerRules(Uri uri) { colloquializerSettingsUi().importRules(uri); }
-
     private UserProfileScreen profileUi() {
         if (userProfileScreen == null) userProfileScreen = new UserProfileScreen(this);
         return userProfileScreen;
@@ -978,7 +922,6 @@ public final class MainActivity extends Activity {
 
     private FrameLayout createReaderOptionsButton() { return chapterReaderActionsUi().createOptionsButton(); }
 
-    private void importChapterText(Uri uri) { chapterReaderActionsUi().importChapterText(uri); }
     private void showSettings() {
         settingsUi().showSettings();
     }
@@ -1029,7 +972,6 @@ public final class MainActivity extends Activity {
         else if ("recommendationSettings".equals(page)) showRecommendationSettings();
         else if ("statistics".equals(page)) showStatistics();
         else if ("tagSettings".equals(page)) showTagSettings();
-        else if ("colloquializer".equals(page)) showColloquializer();
         else if ("profile".equals(page)) showUserProfile();
         else if ("authors".equals(page)) showAuthors();
         else if ("genres".equals(page)) showGenres();
@@ -1174,7 +1116,6 @@ public final class MainActivity extends Activity {
             else if ("settings".equals(state.page)) showSettings();
             else if ("themes".equals(state.page)) showThemes();
             else if ("tagSettings".equals(state.page)) showTagSettings();
-            else if ("colloquializer".equals(state.page)) showColloquializer();
             else if ("profile".equals(state.page)) showUserProfile();
             else showBookShelfPage(true);
         } finally {
@@ -2552,9 +2493,6 @@ public final class MainActivity extends Activity {
         catch (JSONException ignored) { readerRestoreState = chapter; }
         setPage("reader"); appColumn.removeAllViews();
         animatePageTransition();
-        readerActionButton = null;
-        readerActionIcon = null;
-        readerActionSpinner = null;
         readerBottomBar = null;
         View readerHeaderBar = makeCompactReaderHeader(book.optString("title"),
                 ChapterCatalog.label(chapter, activeChapter) + " of " + book.optJSONArray("chapters").length());
@@ -2693,7 +2631,6 @@ public final class MainActivity extends Activity {
         chapterEditor.setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {
             @Override public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
                 menu.add(0, android.R.id.copy, 0, "کپی");
-                menu.add(0, 1, 0, "ویرایش محاوره‌ای‌ساز");
                 return true;
             }
             @Override public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) { return false; }
@@ -2707,15 +2644,7 @@ public final class MainActivity extends Activity {
                     mode.finish();
                     return true;
                 }
-                if (item.getItemId() != 1) return false;
-                int start = Math.max(0, chapterEditor.getSelectionStart());
-                int end = Math.max(start, chapterEditor.getSelectionEnd());
-                if (start < end && end <= chapterEditor.length()) {
-                    showSelectedPhraseRuleDialog(start,
-                            chapterEditor.getText().subSequence(start, end).toString());
-                }
-                mode.finish();
-                return true;
+                return false;
             }
             @Override public void onDestroyActionMode(android.view.ActionMode mode) { }
         });
@@ -2736,10 +2665,6 @@ public final class MainActivity extends Activity {
         });
         chapterEditor.addTextChangedListener(watcher(() -> {
             chapterText = chapterEditor.getText().toString();
-            if (!applyingChapterColloquializer && chapterColloquialized) {
-                chapterColloquialized = false;
-                putJson(chapter, "colloquialized", false);
-            }
             chapterDirty = true;
             putJson(chapter, "hasText", !chapterText.trim().isEmpty());
             scheduleSave();
@@ -2781,49 +2706,6 @@ public final class MainActivity extends Activity {
     int readerContentHeight() { return readerViewportUi().readerContentHeight(); }
     float readerScrollFraction() { return readerViewportUi().scrollFraction(); }
     private void restoreReaderPositionAfterRender() { readerViewportUi().restorePositionAfterRender(); }
-
-    private void showSelectedPhraseRuleDialog(int start, String source) {
-        colloquializerSettingsUi().showPairDialog("قانون جایگزینی", source, null, true,
-                (existing, ruleSource, replacement, exceptions, onlyThisChapter) -> {
-                    if (chapterEditor == null || !"reader".equals(page)) {
-                        throw new IllegalStateException("متن Chapter در دسترس نیست.");
-                    }
-                    String current = chapterEditor.getText().toString();
-                    int safeStart = Math.max(0, Math.min(start, current.length()));
-                    JSONArray singlePair = new JSONArray();
-                    JSONArray chapterPair = new JSONArray().put(ruleSource).put(replacement);
-                    if (!exceptions.isEmpty()) chapterPair.put(new JSONArray(exceptions));
-                    singlePair.put(chapterPair);
-                    String updated = colloquializerStore.transform(current, singlePair.toString());
-                    String transformedPrefix = colloquializerStore.transform(
-                            current.substring(0, safeStart), singlePair.toString());
-                    if (!onlyThisChapter) {
-                        colloquializerStore.savePair(existing, 0L, ruleSource, replacement, exceptions);
-                    }
-                    applyChapterText(updated, Math.min(transformedPrefix.length()
-                            + replacement.length(), updated.length()));
-                });
-    }
-
-    void applyChapterText(String updated, int selection) {
-        if (chapterEditor == null) return;
-        boolean refreshPreview = !readerEditing && readerPreview != null;
-        if (refreshPreview) {
-            pendingReaderScrollFraction = readerScrollFraction();
-            hasPendingReaderScrollFraction = true;
-        }
-        chapterEditHistory.pushUndo(chapterEditor.getText().toString());
-        chapterEditor.setText(updated);
-        chapterEditor.setSelection(Math.max(0, Math.min(selection, updated.length())));
-        chapterText = updated;
-        chapterDirty = true;
-        scheduleSave();
-        updateProgress();
-        if (refreshPreview) {
-            restoreReaderAfterRender = true;
-            renderReaderPreview();
-        }
-    }
 
     private void updateBatteryIndicator(Intent battery) {
         if (batteryPercentView == null && batteryLevelIcon == null) return;
@@ -2976,8 +2858,6 @@ public final class MainActivity extends Activity {
         chapterText = loadedText == null ? "" : loadedText;
         chapterEnd = activeChapterObject() != null
                 && activeChapterObject().optBoolean("end", false);
-        chapterColloquialized = activeChapterObject() != null
-                && activeChapterObject().optBoolean("colloquialized", false);
         chapterDirty = false;
         JSONObject chapter = activeChapterObject();
         if (chapter != null) {
@@ -3041,7 +2921,6 @@ public final class MainActivity extends Activity {
         JSONObject chapter = activeChapterObject();
         if (chapter == null) return false;
         putJson(chapter, "end", chapterEnd);
-        putJson(chapter, "colloquialized", chapterColloquialized);
         rememberRecentReading();
         putJson(chapter, "hasText", !chapterText.trim().isEmpty());
         persistCurrentReadingPosition(true);
@@ -3065,17 +2944,6 @@ public final class MainActivity extends Activity {
             putJson(chapter, "id", code);
         }
         return code + ".txt";
-    }
-
-    String chapterOriginalFileName() {
-        JSONObject chapter = activeChapterObject();
-        return chapterOriginalFileName(chapter);
-    }
-
-    String chapterOriginalFileName(JSONObject chapter) {
-        if (chapter == null) return null;
-        String id = chapter.optString("id", "");
-        return id.isEmpty() ? null : "chapter-" + id + "-original.txt";
     }
 
     void rememberRecentReading() {
@@ -3453,7 +3321,7 @@ public final class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(4), dp(4), dp(4), dp(4));
-        TextView detail = text("از گزینه‌های پایین صفحه برای محاوره‌ای‌سازی، ثبت پایان نوشتن یا وارد کردن متن از فایل استفاده کن.", 14, TEXT);
+        TextView detail = text("از گزینه‌های پایین صفحه برای ثبت پایان نوشتن Chapter استفاده کن.", 14, TEXT);
         detail.setGravity(Gravity.CENTER);
         detail.setPadding(dp(12), dp(12), dp(12), dp(12));
         content.addView(detail, new LinearLayout.LayoutParams(-1, -2));
@@ -3521,7 +3389,6 @@ public final class MainActivity extends Activity {
             return;
         }
         if (drawerOpen) { closeDrawer(); return; }
-        if ("colloquializer".equals(page) && colloquializerSettingsUi().onBack()) return;
         if (!selectedAuthorNames.isEmpty() && "authors".equals(page)) {
             selectedAuthorNames.clear();
             refreshAuthorSelection();
@@ -3614,7 +3481,6 @@ public final class MainActivity extends Activity {
             systemBackCallback = null;
         }
         coverStore.shutdown();
-        colloquializerExecutor.shutdownNow();
         super.onDestroy();
     }
 

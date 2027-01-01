@@ -1,6 +1,7 @@
 package com.novelreader.app
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import org.json.JSONArray
 import org.json.JSONException
@@ -48,10 +49,12 @@ class ThemeCatalog(context: Context) {
     }
 
     fun secondaryColor(index: Int): Int {
-        val colors = gradientColors(index)
-        if (colors.isEmpty()) return accentColor(index)
-        return if (colors.size == 2) colors[1]
-        else colors[(colors.size * 3 / 4).coerceIn(1, colors.lastIndex)]
+        val hsv = FloatArray(3)
+        Color.colorToHSV(accentColor(index), hsv)
+        hsv[0] = (hsv[0] + 150f) % 360f
+        hsv[1] = maxOf(hsv[1], 0.62f)
+        hsv[2] = if (hsv[2] < 0.48f) 0.96f else 0.88f
+        return Color.HSVToColor(hsv)
     }
 
     fun gradientColors(index: Int): IntArray {
